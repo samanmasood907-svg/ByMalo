@@ -519,22 +519,30 @@ void ScriptMain() {
             }
         }
         if (menuOpen) {
+            // ڕاگرتنی کردارەکانی سەر شاشە بۆ A (Sprint/21) و X (Jump/22)
+            invoke<Void>(0xFE99B66D079CF6BC, 0, 21, true);
+            invoke<Void>(0xFE99B66D079CF6BC, 0, 22, true);
             invoke<Void>(0xFE99B66D079CF6BC, 0, 34, true);
             invoke<Void>(0xFE99B66D079CF6BC, 0, 73, true);
+            invoke<Void>(0xFE99B66D079CF6BC, 0, 99, true);
+
             DrawMenus();
             int currentListSize = inRobberyMenu ? targetLoot.size() : mainOptions.size();
 
-            if (IsKeyJustUp(VK_UP) || invoke<BOOL>(0x580417101DDB492F, 2, 172)) {
+            // جوڵان بۆ سەرەوە (تیری سەرەوە یان D-Pad Up)
+            if (IsKeyJustUp(VK_UP) || invoke<BOOL>(0x580417101DDB492F, 2, 172) || invoke<BOOL>(0x580417101DDB492F, 2, 188)) {
                 selectedIndex--;
                 if (selectedIndex < 0) selectedIndex = currentListSize - 1;
                 invoke<Void>(0x67C540AA08E4A6F5, -1, (char*)"NAV_UP_DOWN", (char*)"HUD_FRONTEND_DEFAULT_SOUNDSET", false);
             }
-            if (IsKeyJustUp(VK_DOWN) || invoke<BOOL>(0x580417101DDB492F, 2, 173)) {
+            // جوڵان بۆ خوارەوە (تیری خوارەوە یان D-Pad Down)
+            if (IsKeyJustUp(VK_DOWN) || invoke<BOOL>(0x580417101DDB492F, 2, 173) || invoke<BOOL>(0x580417101DDB492F, 2, 187)) {
                 selectedIndex++;
                 if (selectedIndex >= currentListSize) selectedIndex = 0;
                 invoke<Void>(0x67C540AA08E4A6F5, -1, (char*)"NAV_UP_DOWN", (char*)"HUD_FRONTEND_DEFAULT_SOUNDSET", false);
             }
-            if (IsKeyJustUp(0x41) || invoke<BOOL>(0x580417101DDB492F, 2, 201)) {
+            // داگرتن بە دوگمەی (A)ـی سەر شاشە (201 = Frontend Accept, 21 = Sprint/A)
+            if (IsKeyJustUp(0x41) || invoke<BOOL>(0x580417101DDB492F, 2, 201) || invoke<BOOL>(0x91AEF906BCA88877, 0, 21)) {
                 invoke<Void>(0x67C540AA08E4A6F5, -1, (char*)"SELECT", (char*)"HUD_FRONTEND_DEFAULT_SOUNDSET", false);
                 if (!inRobberyMenu) {
                     if (selectedIndex == 0) ToggleHandcuff();
@@ -545,7 +553,8 @@ void ScriptMain() {
                     TakeSelectedLoot(selectedIndex);
                 }
             }
-            if (IsKeyJustUp(0x58) || invoke<BOOL>(0x580417101DDB492F, 2, 202)) {
+            // گەڕانەوە و دەرچوون بە دوگمەی (X)ـی سەر شاشە (202 = Cancel, 22 = Jump/X, 99 = Veh Select/X)
+            if (IsKeyJustUp(0x58) || invoke<BOOL>(0x580417101DDB492F, 2, 202) || invoke<BOOL>(0x91AEF906BCA88877, 0, 22) || invoke<BOOL>(0x91AEF906BCA88877, 0, 99)) {
                 invoke<Void>(0x67C540AA08E4A6F5, -1, (char*)"BACK", (char*)"HUD_FRONTEND_DEFAULT_SOUNDSET", false);
                 if (inRobberyMenu) {
                     inRobberyMenu = false;

@@ -1,0 +1,39 @@
+name: Build ASI Mod
+
+on:
+  push:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v4
+
+    - name: Setup MSVC Compiler
+      uses: ilammy/msvc-dev-cmd@v1
+      with:
+        arch: x64
+
+    - name: Download ScriptHookV SDK
+      shell: pwsh
+      run: |
+        curl.exe -L -o sdk.zip "http://dev-c.com"
+        Expand-Archive -Path sdk.zip -DestinationPath sdk_temp -Force
+        New-Item -ItemType Directory -Force -Path inc
+        Copy-Item -Path "sdk_temp/inc/*" -Destination "inc/" -Recurse -Force
+        Copy-Item -Path "sdk_temp/lib/*" -Destination "." -Force
+
+    - name: Compile to ASI
+      shell: cmd
+      run: |
+        cl.exe /LD /EHsc /O2 /MD main.cpp ScriptHookV.lib user32.lib /Fe:ByMalo.asi
+
+    - name: Upload ASI Artifact
+      uses: actions/upload-artifact@v4
+      with:
+        name: ByMalo-ASI
+        path: ByMalo.asi

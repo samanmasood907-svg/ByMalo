@@ -21,11 +21,12 @@ jobs:
     - name: Download ScriptHookV SDK
       shell: pwsh
       run: |
-        curl.exe -L -o sdk.zip "http://dev-c.com"
-        Expand-Archive -Path sdk.zip -DestinationPath sdk_temp -Force
+        git clone --depth 1 https://github.com temp_shv
         New-Item -ItemType Directory -Force -Path inc
-        Copy-Item -Path "sdk_temp/inc/*" -Destination "inc/" -Recurse -Force
-        Copy-Item -Path "sdk_temp/lib/*" -Destination "." -Force
+        Invoke-WebRequest -Uri "https://githubusercontent.com" -OutFile "inc/main.h" -ErrorAction SilentlyContinue
+        git clone --depth 1 https://github.com sdk_repo
+        Copy-Item -Path "sdk_repo/inc/*" -Destination "inc/" -Recurse -Force
+        Copy-Item -Path "sdk_repo/lib/*" -Destination "." -Force
 
     - name: Compile to ASI
       shell: cmd

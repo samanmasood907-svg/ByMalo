@@ -18,18 +18,10 @@ jobs:
       with:
         arch: x64
 
-    - name: Download ScriptHookV SDK
-      shell: pwsh
-      run: |
-        git clone --depth 1 https://github.com sdk_repo
-        New-Item -ItemType Directory -Force -Path inc
-        Copy-Item -Path "sdk_repo/sdk/inc/*" -Destination "inc/" -Recurse -Force
-        Copy-Item -Path "sdk_repo/sdk/lib/*" -Destination "." -Force
-
     - name: Compile to ASI
       shell: cmd
       run: |
-        cl.exe /LD /EHsc /O2 /MD main.cpp ScriptHookV.lib user32.lib /Fe:ByMalo.asi
+        cl.exe /LD /EHsc /O2 /MD main.cpp user32.lib /Fe:ByMalo.asi
 
     - name: Upload ASI Artifact
       uses: actions/upload-artifact@v4

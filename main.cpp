@@ -207,8 +207,24 @@ std::vector<LootItem> targetLoot;
 bool menuOpen = false;
 bool inRobberyMenu = false;
 int selectedIndex = 0;
+
 Ped arrestedPed = 0;
 bool isCuffed = false;
+bool targetIsPlayer = false;
+bool iAmCuffedByOther = false;
+bool decorRegistered = false;
+
+void RegisterOnlineDecors() {
+    if (!decorRegistered) {
+        invoke<Void>(0x9FD90732F56403CE, (char*)"Malo_Cuff", 3);
+        invoke<Void>(0x9FD90732F56403CE, (char*)"Malo_CopID", 3);
+        invoke<Void>(0x9FD90732F56403CE, (char*)"Malo_RobCash", 3);
+        invoke<Void>(0x9FD90732F56403CE, (char*)"Malo_RobWep", 3);
+        invoke<Void>(0x9FD90732F56403CE, (char*)"Malo_VehAct", 3);
+        invoke<Void>(0x9FD90732F56403CE, (char*)"Malo_VehID", 3);
+        decorRegistered = true;
+    }
+}
 
 void ShowNotification(const std::string& text) {
     invoke<Void>(0x202709F4C58A0424, (char*)"STRING");
@@ -227,30 +243,75 @@ void DrawMenuText(const std::string& text, float x, float y, float scale, int r,
     invoke<Void>(0xCD015E5BB0D96A57, x, y);
 }
 
-void GivePlayerCash(int amount) {
-    Ped playerPed = invoke<Ped>(0xD80958FC74E988A6);
-    Hash playerModel = invoke<Hash>(0x9F47B058362C84B5, playerPed);
-    Hash statName = invoke<Hash>(0xD24D37CC275948CC, (char*)"SP0_TOTAL_CASH");
-
-    if (playerModel == invoke<Hash>(0xD24D37CC275948CC, (char*)"player_one")) {
-        statName = invoke<Hash>(0xD24D37CC275948CC, (char*)"SP1_TOTAL_CASH");
-    } else if (playerModel == invoke<Hash>(0xD24D37CC275948CC, (char*)"player_two")) {
-        statName = invoke<Hash>(0xD24D37CC275948CC, (char*)"SP2_TOTAL_CASH");
-    }
-
-    int currentCash = 0;
-    invoke<BOOL>(0x767FBC2AC802EF3D, statName, &currentCash, -1);
-    invoke<BOOL>(0xB3271D7AB655B441, statName, currentCash + amount, true);
+bool IsInOnlineMode() {
+    return invoke<BOOL>(0x1077788E268557C2);
 }
 
-Ped GetClosestPed(float maxDistance) {
+int GetMyCash() {
     Ped playerPed = invoke<Ped>(0xD80958FC74E988A6);
+    if (IsInOnlineMode()) {
+        int wallet = 0;
+        invoke<BOOL>(0x767FBC2AC802EF3D, invoke<Hash>(0xD24D37CC275948CC, (char*)"MP0_WALLET_BALANCE"), &wallet, -1);
+        if (wallet <= 0) wallet = invoke<int>(0x3F69145BBA87BAE7, playerPed);
+        return wallet;
+    } else {
+        Hash statName = invoke<Hash>(0xD24D37CC275948CC, (char*)"SP0_TOTAL_CASH");
+        int cash = 0;
+        invoke<BOOL>(0x767FBC2AC802EF3D, statName, &cash, -1);
+        return cash;
+    }
+}
+
+void ModifyMyCash(int delta) {
+    Ped playerPed = invoke<Ped>(0xD80958FC74E988A6);
+    if (IsInOnlineMode()) {
+        Hash mpStat = invoke<Hash>(0xD24D37CC275948CC, (char*)"MP0_WALLET_BALANCE");
+        int wallet = 0;
+        invoke<BOOL>(0x767FBC2AC802EF3D, mpStat, &wallet, -1);
+        int newWallet = (wallet + delta < 0) ? 0 : (wallet + delta);
+        invoke<BOOL>(0xB3271D7AB655B441, mpStat, newWallet, true);
+        invoke<Void>(0xA9C8960E8684C1B5, playerPed, newWallet);
+    } else {
+        Hash playerModel = invoke<Hash>(0x9F47B058362C84B5, playerPed);
+        Hash statName = invoke<Hash>(0xD24D37CC275948CC, (char*)"SP0_TOTAL_CASH");
+        if (playerModel == invoke<Hash>(0xD24D37CC275948CC, (char*)"player_one")) statName = invoke<Hash>(0xD24D37CC275948CC, (char*)"SP1_TOTAL_CASH");
+        else if (playerModel == invoke<Hash>(0xD24D37CC275948CC, (char*)"player_two")) statName = invoke<Hash>(0xD24D37CC275948CC, (char*)"SP2_TOTAL_CASH");
+
+        int currentCash = 0;
+        invoke<BOOL>(0x767FBC2AC802EF3D, statName, &currentCash, -1);
+        int newCash = (currentCash + delta < 0) ? 0 : (currentCash + delta);
+        invoke<BOOL>(0xB3271D7AB655B441, statName, newCash, true);
+    }
+}
+Ped GetClosestTarget(float maxDistance, bool& outIsPlayer) {
+    Ped playerPed = invoke<Ped>(0xD80958FC74E988A6);
+    Player myPlayer = invoke<Player>(0x4F8644AF03D0E0D6);
     Vector3 playerPos = invoke<Vector3>(0x3FEF770D40960D5A, playerPed, true);
+
+    Ped closestPed = 0;
+    float closestDist = maxDistance;
+    outIsPlayer = false;
+
+    for (int i = 0; i < 32; i++) {
+        if (i != myPlayer && invoke<BOOL>(0xB8DFD30D6973E135, i)) {
+            Ped targetPed = invoke<Ped>(0x43A66C31C68491C0, i);
+            if (targetPed != 0 && targetPed != playerPed && invoke<BOOL>(0x7239B21A38F536BA, targetPed) && !invoke<BOOL>(0x3317DEDB88C95038, targetPed, true)) {
+                Vector3 pedPos = invoke<Vector3>(0x3FEF770D40960D5A, targetPed, true);
+                float dist = invoke<float>(0xF1B760881820C952, playerPos.x, playerPos.y, playerPos.z, pedPos.x, pedPos.y, pedPos.z, true);
+                if (dist < closestDist) {
+                    closestDist = dist;
+                    closestPed = targetPed;
+                    outIsPlayer = true;
+                }
+            }
+        }
+    }
+
+    if (closestPed != 0) return closestPed;
+
     const int maxPeds = 100;
     Ped peds[maxPeds];
     int count = worldGetAllPeds(peds, maxPeds);
-    Ped closestPed = 0;
-    float closestDist = maxDistance;
 
     for (int i = 0; i < count; i++) {
         if (peds[i] != playerPed && !invoke<BOOL>(0x3317DEDB88C95038, peds[i], true) && invoke<BOOL>(0xB980061DA992779D, peds[i])) {
@@ -259,6 +320,7 @@ Ped GetClosestPed(float maxDistance) {
             if (dist < closestDist) {
                 closestDist = dist;
                 closestPed = peds[i];
+                outIsPlayer = false;
             }
         }
     }
@@ -284,10 +346,11 @@ Vehicle GetClosestVehicle(float maxDistance) {
     }
     return closestVeh;
 }
-void GenerateTargetLoot(Ped target) {
+
+void GenerateTargetLoot(Ped target, bool isPlayer) {
     targetLoot.clear();
     int targetCash = invoke<int>(0x3F69145BBA87BAE7, target);
-    if (targetCash <= 0) {
+    if (targetCash <= 0 && !isPlayer) {
         targetCash = (rand() % 450) + 50;
         invoke<Void>(0xA9C8960E8684C1B5, target, targetCash);
     }
@@ -313,40 +376,54 @@ void GenerateTargetLoot(Ped target) {
 }
 
 void ToggleHandcuff() {
+    Player myPlayer = invoke<Player>(0x4F8644AF03D0E0D6);
     if (!isCuffed) {
-        Ped target = GetClosestPed(3.0f);
+        bool isPlr = false;
+        Ped target = GetClosestTarget(4.0f, isPlr);
         if (target != 0 && invoke<BOOL>(0x7239B21A38F536BA, target)) {
             arrestedPed = target;
             isCuffed = true;
-            GenerateTargetLoot(arrestedPed);
+            targetIsPlayer = isPlr;
+            GenerateTargetLoot(arrestedPed, targetIsPlayer);
 
-            invoke<Void>(0xAAA34F8A7CB32098, arrestedPed);
-            invoke<Void>(0xDF1AF8B5D56542FA, arrestedPed, true);
-            invoke<Void>(0xED7F7EFE9FABF340, arrestedPed, false);
-            invoke<Void>(0xADF692B254977C0C, arrestedPed, 0xA2719263, true);
-            invoke<Void>(0x9F8AA94D6D97DBF4, arrestedPed, true);
+            if (targetIsPlayer) {
+                invoke<BOOL>(0x0CE934334642B46A, arrestedPed, (char*)"Malo_Cuff", 1);
+                invoke<BOOL>(0x0CE934334642B46A, arrestedPed, (char*)"Malo_CopID", myPlayer);
+                ShowNotification("~b~Hawrekaw dastgir kra! (Online Sync)");
+            } else {
+                invoke<Void>(0xAAA34F8A7CB32098, arrestedPed);
+                invoke<Void>(0xDF1AF8B5D56542FA, arrestedPed, true);
+                invoke<Void>(0xED7F7EFE9FABF340, arrestedPed, false);
+                invoke<Void>(0xADF692B254977C0C, arrestedPed, 0xA2719263, true);
+                invoke<Void>(0x9F8AA94D6D97DBF4, arrestedPed, true);
 
-            invoke<Void>(0xD3BD40951412FEF6, (char*)"mp_arresting");
-            int timeout = 0;
-            while (!invoke<BOOL>(0xD031A9162D01088C, (char*)"mp_arresting") && timeout < 500) {
-                WAIT(10);
-                timeout++;
+                invoke<Void>(0xD3BD40951412FEF6, (char*)"mp_arresting");
+                int timeout = 0;
+                while (!invoke<BOOL>(0xD031A9162D01088C, (char*)"mp_arresting") && timeout < 500) {
+                    WAIT(10);
+                    timeout++;
+                }
+                invoke<Void>(0xEA47FE3719165B94, arrestedPed, (char*)"mp_arresting", (char*)"idle", 8.0f, -8.0f, -1, 49, 0.0f, false, false, false);
+                ShowNotification("~b~Kasaka kalapcha kra!");
             }
-            invoke<Void>(0xEA47FE3719165B94, arrestedPed, (char*)"mp_arresting", (char*)"idle", 8.0f, -8.0f, -1, 49, 0.0f, false, false, false);
-            ShowNotification("~b~Kasaka kalapcha kra! Esta datwanit dzi le bkayt.");
         } else {
             ShowNotification("~r~Hich kasik la nzikt niya!");
         }
     } else {
         if (invoke<BOOL>(0x7239B21A38F536BA, arrestedPed)) {
-            invoke<Void>(0xDF1AF8B5D56542FA, arrestedPed, false);
-            invoke<Void>(0xED7F7EFE9FABF340, arrestedPed, true);
-            invoke<Void>(0x9F8AA94D6D97DBF4, arrestedPed, false);
-            invoke<Void>(0xAAA34F8A7CB32098, arrestedPed);
+            if (targetIsPlayer) {
+                invoke<BOOL>(0x0CE934334642B46A, arrestedPed, (char*)"Malo_Cuff", 0);
+            } else {
+                invoke<Void>(0xDF1AF8B5D56542FA, arrestedPed, false);
+                invoke<Void>(0xED7F7EFE9FABF340, arrestedPed, true);
+                invoke<Void>(0x9F8AA94D6D97DBF4, arrestedPed, false);
+                invoke<Void>(0xAAA34F8A7CB32098, arrestedPed);
+            }
             ShowNotification("~g~Kalapchaka krayawa!");
         }
         isCuffed = false;
         inRobberyMenu = false;
+        targetIsPlayer = false;
         arrestedPed = 0;
         targetLoot.clear();
     }
@@ -361,7 +438,7 @@ void OpenRobberyList() {
     Vector3 pPos = invoke<Vector3>(0x3FEF770D40960D5A, playerPed, true);
     Vector3 tPos = invoke<Vector3>(0x3FEF770D40960D5A, arrestedPed, true);
     float dist = invoke<float>(0xF1B760881820C952, pPos.x, pPos.y, pPos.z, tPos.x, tPos.y, tPos.z, true);
-    if (dist > 3.5f) {
+    if (dist > 4.0f) {
         ShowNotification("~r~Zor la kasaka durit, nzik bba bo pshknin!");
         return;
     }
@@ -379,11 +456,19 @@ void TakeSelectedLoot(int index) {
 
     if (targetLoot[index].type == 0) {
         targetLoot[index].taken = true;
-        int currentTargetCash = invoke<int>(0x3F69145BBA87BAE7, arrestedPed);
         int amountToTake = targetLoot[index].amount;
-        int remainingCash = (currentTargetCash - amountToTake < 0) ? 0 : (currentTargetCash - amountToTake);
-        invoke<Void>(0xA9C8960E8684C1B5, arrestedPed, remainingCash);
-        GivePlayerCash(amountToTake);
+        if (amountToTake <= 0) {
+            ShowNotification("~r~Hich parayaki cashi pe niya!");
+            return;
+        }
+        if (targetIsPlayer) {
+            invoke<BOOL>(0x0CE934334642B46A, arrestedPed, (char*)"Malo_RobCash", amountToTake);
+        } else {
+            int currentTargetCash = invoke<int>(0x3F69145BBA87BAE7, arrestedPed);
+            int remainingCash = (currentTargetCash - amountToTake < 0) ? 0 : (currentTargetCash - amountToTake);
+            invoke<Void>(0xA9C8960E8684C1B5, arrestedPed, remainingCash);
+        }
+        ModifyMyCash(amountToTake);
         ShowNotification("~g~$" + std::to_string(amountToTake) + " Cash zyad bu bo naw parakant!");
     } else if (targetLoot[index].type == 1) {
         Hash wHash = targetLoot[index].weaponHash;
@@ -393,32 +478,38 @@ void TakeSelectedLoot(int index) {
             return;
         }
         targetLoot[index].taken = true;
-        invoke<Void>(0x14E56BC5B5DB6A19, arrestedPed, wHash, 0);
-        invoke<Void>(0x4899CB088EDF59B8, arrestedPed, wHash);
+        if (targetIsPlayer) {
+            invoke<BOOL>(0x0CE934334642B46A, arrestedPed, (char*)"Malo_RobWep", (int)wHash);
+        } else {
+            invoke<Void>(0x14E56BC5B5DB6A19, arrestedPed, wHash, 0);
+            invoke<Void>(0x4899CB088EDF59B8, arrestedPed, wHash);
+        }
         invoke<Void>(0xBF0FD6E56C964FCB, playerPed, wHash, ammoCount, false, true);
         ShowNotification("~g~Chak u (" + std::to_string(ammoCount) + ") fishak zyad bun bo naw ashyakant!");
-    }
-    Player playerId = invoke<Player>(0x4F8644AF03D0E0D6);
-    if (invoke<int>(0xE28E54788CE8F12D, playerId) < 1) {
-        invoke<Void>(0x39FF19C64EF7DA5B, playerId, 1, false);
-        invoke<Void>(0xE0A7D1E497FFCD6F, playerId, false);
     }
 }
 void PutInVehicle() {
     if (isCuffed && invoke<BOOL>(0x7239B21A38F536BA, arrestedPed)) {
         Vehicle veh = GetClosestVehicle(6.0f);
         if (veh != 0 && invoke<BOOL>(0x7239B21A38F536BA, veh)) {
-            int seatIndex = -2;
-            if (invoke<BOOL>(0x22AC59A870E6A669, veh, 2)) seatIndex = 2;
-            else if (invoke<BOOL>(0x22AC59A870E6A669, veh, 1)) seatIndex = 1;
-            else if (invoke<BOOL>(0x22AC59A870E6A669, veh, 0)) seatIndex = 0;
-
-            if (seatIndex != -2) {
-                invoke<Void>(0xAAA34F8A7CB32098, arrestedPed);
-                invoke<Void>(0xF75B0D629E1C063D, arrestedPed, veh, seatIndex);
-                ShowNotification("~g~Kasaka xraya naw sayara!");
+            if (targetIsPlayer) {
+                int netVeh = invoke<int>(0xA11700682F3AD45C, veh);
+                invoke<BOOL>(0x0CE934334642B46A, arrestedPed, (char*)"Malo_VehID", netVeh);
+                invoke<BOOL>(0x0CE934334642B46A, arrestedPed, (char*)"Malo_VehAct", 1);
+                ShowNotification("~g~Ferman nardra hawrekaw bcheta naw sayara!");
             } else {
-                ShowNotification("~r~Kushni batal la sayarakada niya!");
+                int seatIndex = -2;
+                if (invoke<BOOL>(0x22AC59A870E6A669, veh, 2)) seatIndex = 2;
+                else if (invoke<BOOL>(0x22AC59A870E6A669, veh, 1)) seatIndex = 1;
+                else if (invoke<BOOL>(0x22AC59A870E6A669, veh, 0)) seatIndex = 0;
+
+                if (seatIndex != -2) {
+                    invoke<Void>(0xAAA34F8A7CB32098, arrestedPed);
+                    invoke<Void>(0xF75B0D629E1C063D, arrestedPed, veh, seatIndex);
+                    ShowNotification("~g~Kasaka xraya naw sayara!");
+                } else {
+                    ShowNotification("~r~Kushni batal la sayarakada niya!");
+                }
             }
         } else {
             ShowNotification("~r~Hich sayarayak la nzikt niya!");
@@ -430,17 +521,121 @@ void PutInVehicle() {
 
 void TakeOutOfVehicle() {
     if (isCuffed && invoke<BOOL>(0x7239B21A38F536BA, arrestedPed)) {
-        if (invoke<BOOL>(0x997ABD671D25CA0B, arrestedPed, false)) {
-            Vehicle veh = invoke<Vehicle>(0x9A9112A0FE9A4713, arrestedPed, false);
-            invoke<Void>(0xD3DBCE61A490BE02, arrestedPed, veh, 256);
-            WAIT(1500);
-            invoke<Void>(0xEA47FE3719165B94, arrestedPed, (char*)"mp_arresting", (char*)"idle", 8.0f, -8.0f, -1, 49, 0.0f, false, false, false);
-            ShowNotification("~y~Kasaka la sayara henraya darawa!");
+        if (targetIsPlayer) {
+            invoke<BOOL>(0x0CE934334642B46A, arrestedPed, (char*)"Malo_VehAct", 2);
+            ShowNotification("~y~Ferman nardra hawrekaw la sayara darchet!");
         } else {
-            ShowNotification("~r~Kasaka la naw sayarada niya!");
+            if (invoke<BOOL>(0x997ABD671D25CA0B, arrestedPed, false)) {
+                Vehicle veh = invoke<Vehicle>(0x9A9112A0FE9A4713, arrestedPed, false);
+                invoke<Void>(0xD3DBCE61A490BE02, arrestedPed, veh, 256);
+                WAIT(1500);
+                invoke<Void>(0xEA47FE3719165B94, arrestedPed, (char*)"mp_arresting", (char*)"idle", 8.0f, -8.0f, -1, 49, 0.0f, false, false, false);
+                ShowNotification("~y~Kasaka la sayara henraya darawa!");
+            } else {
+                ShowNotification("~r~Kasaka la naw sayarada niya!");
+            }
         }
     } else {
         ShowNotification("~r~Hich kasiki kalapchakraw niya!");
+    }
+}
+
+void ProcessIncomingOnlineSync() {
+    Ped myPed = invoke<Ped>(0xD80958FC74E988A6);
+    if (!invoke<BOOL>(0x7239B21A38F536BA, myPed)) return;
+
+    // نوێکردنەوەی بڕی پارەی کاش لەسەر کاراکتەرەکەت تا هاوڕێکانت بیبینن
+    int myCash = GetMyCash();
+    if (invoke<int>(0x3F69145BBA87BAE7, myPed) != myCash) {
+        invoke<Void>(0xA9C8960E8684C1B5, myPed, myCash);
+    }
+
+    // پشکنین ئایا هاوڕێیەکت تۆی کەلەپچە کردووە یان نا
+    if (invoke<BOOL>(0x05661B80A8C9165F, myPed, (char*)"Malo_Cuff")) {
+        int cuffState = invoke<int>(0xA06C969B02A97298, myPed, (char*)"Malo_Cuff");
+        if (cuffState == 1) {
+            if (!iAmCuffedByOther) {
+                iAmCuffedByOther = true;
+                menuOpen = false;
+                invoke<Void>(0xDF1AF8B5D56542FA, myPed, true);
+                invoke<Void>(0xED7F7EFE9FABF340, myPed, false);
+                invoke<Void>(0xADF692B254977C0C, myPed, 0xA2719263, true);
+                ShowNotification("~r~To kalapcha krayt la layan hawrekawa!");
+            }
+            // ڕاگرتنی جوڵە و شەڕکردن کاتێک کەلەپچە کراویت
+            invoke<Void>(0xFE99B66D079CF6BC, 0, 24, true);
+            invoke<Void>(0xFE99B66D079CF6BC, 0, 25, true);
+            invoke<Void>(0xFE99B66D079CF6BC, 0, 37, true);
+            invoke<Void>(0xFE99B66D079CF6BC, 0, 75, true);
+
+            if (!invoke<BOOL>(0x1F0B79228E461EC9, myPed, (char*)"mp_arresting", (char*)"idle", 3)) {
+                invoke<Void>(0xD3BD40951412FEF6, (char*)"mp_arresting");
+                if (invoke<BOOL>(0xD031A9162D01088C, (char*)"mp_arresting")) {
+                    invoke<Void>(0xEA47FE3719165B94, myPed, (char*)"mp_arresting", (char*)"idle", 8.0f, -8.0f, -1, 49, 0.0f, false, false, false);
+                }
+            }
+
+            // بەدواداهاتنی ئەو هاوڕێیەی تۆی گرتووە
+            if (!invoke<BOOL>(0x997ABD671D25CA0B, myPed, false) && invoke<BOOL>(0x05661B80A8C9165F, myPed, (char*)"Malo_CopID")) {
+                Player copPlr = invoke<int>(0xA06C969B02A97298, myPed, (char*)"Malo_CopID");
+                Ped copPed = invoke<Ped>(0x43A66C31C68491C0, copPlr);
+                if (invoke<BOOL>(0x7239B21A38F536BA, copPed)) {
+                    Vector3 pPos = invoke<Vector3>(0x3FEF770D40960D5A, myPed, true);
+                    Vector3 cPos = invoke<Vector3>(0x3FEF770D40960D5A, copPed, true);
+                    float dist = invoke<float>(0xF1B760881820C952, pPos.x, pPos.y, pPos.z, cPos.x, cPos.y, cPos.z, true);
+                    if (dist > 3.0f && dist < 35.0f) {
+                        invoke<Void>(0x6A071245EB0D1882, myPed, copPed, -1, 2.0f, 1.5f, 1073741824, 0);
+                    }
+                }
+            }
+        } else if (cuffState == 0 && iAmCuffedByOther) {
+            iAmCuffedByOther = false;
+            invoke<Void>(0xDF1AF8B5D56542FA, myPed, false);
+            invoke<Void>(0xED7F7EFE9FABF340, myPed, true);
+            invoke<Void>(0xAAA34F8A7CB32098, myPed);
+            ShowNotification("~g~Kalapchakat krayawa!");
+        }
+    }
+
+    // ئەگەر هاوڕێکەت پارەی لێ بردیت
+    if (invoke<BOOL>(0x05661B80A8C9165F, myPed, (char*)"Malo_RobCash")) {
+        int robbedCash = invoke<int>(0xA06C969B02A97298, myPed, (char*)"Malo_RobCash");
+        if (robbedCash > 0) {
+            invoke<BOOL>(0x0CE934334642B46A, myPed, (char*)"Malo_RobCash", 0);
+            ModifyMyCash(-robbedCash);
+            ShowNotification("~r~$" + std::to_string(robbedCash) + " Cash la to brdra!");
+        }
+    }
+
+    // ئەگەر هاوڕێکەت چەکێکی لێ بردیت
+    if (invoke<BOOL>(0x05661B80A8C9165F, myPed, (char*)"Malo_RobWep")) {
+        int robbedWep = invoke<int>(0xA06C969B02A97298, myPed, (char*)"Malo_RobWep");
+        if (robbedWep != 0) {
+            invoke<BOOL>(0x0CE934334642B46A, myPed, (char*)"Malo_RobWep", 0);
+            invoke<Void>(0x14E56BC5B5DB6A19, myPed, (Hash)robbedWep, 0);
+            invoke<Void>(0x4899CB088EDF59B8, myPed, (Hash)robbedWep);
+            ShowNotification("~r~Chakekt la layan hawrekawa brdra!");
+        }
+    }
+
+    // ئەگەر هاوڕێکەت تۆی خستە ناو سەیارە یان هێنایە دەرەوە
+    if (invoke<BOOL>(0x05661B80A8C9165F, myPed, (char*)"Malo_VehAct")) {
+        int vehAct = invoke<int>(0xA06C969B02A97298, myPed, (char*)"Malo_VehAct");
+        if (vehAct == 1) {
+            invoke<BOOL>(0x0CE934334642B46A, myPed, (char*)"Malo_VehAct", 0);
+            int netVeh = invoke<int>(0xA06C969B02A97298, myPed, (char*)"Malo_VehID");
+            Vehicle veh = invoke<Vehicle>(0x367B936610BA660C, netVeh);
+            if (invoke<BOOL>(0x7239B21A38F536BA, veh)) {
+                int seat = invoke<BOOL>(0x22AC59A870E6A669, veh, 2) ? 2 : (invoke<BOOL>(0x22AC59A870E6A669, veh, 1) ? 1 : 0);
+                invoke<Void>(0xF75B0D629E1C063D, myPed, veh, seat);
+            }
+        } else if (vehAct == 2) {
+            invoke<BOOL>(0x0CE934334642B46A, myPed, (char*)"Malo_VehAct", 0);
+            if (invoke<BOOL>(0x997ABD671D25CA0B, myPed, false)) {
+                Vehicle veh = invoke<Vehicle>(0x9A9112A0FE9A4713, myPed, false);
+                invoke<Void>(0xD3DBCE61A490BE02, myPed, veh, 256);
+            }
+        }
     }
 }
 
@@ -482,103 +677,97 @@ void DrawMenus() {
                 invoke<Void>(0x3A618A217E5154F0, menuX, currentY, width, itemHeight, 255, 255, 255, 230);
                 DrawMenuText(displayLabel, menuX - (width / 2) + 0.01f, currentY - 0.012f, 0.33f, 0, 0, 0, 255, false);
             } else {
-                invoke<Void>(0x3A618A217E5154F0, menuX, currentY, width, itemHeight, 0, 0, 0, 180);
-                int textColor = (targetLoot[i].taken || alreadyHasWeapon) ? 130 : 255;
-                DrawMenuText(displayLabel, menuX - (width / 2) + 0.01f, currentY - 0.012f, 0.33f, textColor, textColor, textColor, 255, false);
-            }
-        }
-        float footerY = menuY + headerHeight / 2 + itemHeight / 2 + (targetLoot.size() * itemHeight);
-        invoke<Void>(0x3A618A217E5154F0, menuX, footerY, width, 0.03f, 0, 0, 0, 220);
-        DrawMenuText("[Up/Down] Jula | [A] Brdn | [X] Garanawa", menuX, footerY - 0.01f, 0.25f, 200, 200, 200, 255, true);
-    }
+invoke(0x3A618A217E5154F0, menuX, currentY, width, itemHeight, 0, 0, 0, 180);
+int textColor = (targetLoot[i].taken || alreadyHasWeapon) ? 130 : 255;
+DrawMenuText(displayLabel, menuX - (width / 2) + 0.01f, currentY - 0.012f, 0.33f, textColor, textColor, textColor, 255, false);
 }
-
+}
+float footerY = menuY + headerHeight / 2 + itemHeight / 2 + (targetLoot.size() * itemHeight);
+invoke(0x3A618A217E5154F0, menuX, footerY, width, 0.03f, 0, 0, 0, 220);
+DrawMenuText("[Up/Down] Jula | [A] Brdn | [X] Garanawa", menuX, footerY - 0.01f, 0.25f, 200, 200, 200, 255, true);
+}
+}
 void ScriptMain() {
-    while (true) {
-        if (IsKeyJustUp(0x52) && !menuOpen) {
-            menuOpen = true;
-            inRobberyMenu = false;
-            selectedIndex = 0;
-            invoke<Void>(0x67C540AA08E4A6F5, -1, (char*)"SELECT", (char*)"HUD_FRONTEND_DEFAULT_SOUNDSET", false);
-        }
-        if (isCuffed && (!invoke<BOOL>(0x7239B21A38F536BA, arrestedPed) || invoke<BOOL>(0x3317DEDB88C95038, arrestedPed, true))) {
-            isCuffed = false;
-            inRobberyMenu = false;
-            arrestedPed = 0;
-            targetLoot.clear();
-        }
-        if (isCuffed && invoke<BOOL>(0x7239B21A38F536BA, arrestedPed)) {
-            if (!invoke<BOOL>(0x997ABD671D25CA0B, arrestedPed, false)) {
-                Ped playerPed = invoke<Ped>(0xD80958FC74E988A6);
-                Vector3 pPos = invoke<Vector3>(0x3FEF770D40960D5A, playerPed, true);
-                Vector3 tPos = invoke<Vector3>(0x3FEF770D40960D5A, arrestedPed, true);
-                float dist = invoke<float>(0xF1B760881820C952, pPos.x, pPos.y, pPos.z, tPos.x, tPos.y, tPos.z, true);
-                if (dist > 3.0f && dist < 30.0f) {
-                    invoke<Void>(0x6A071245EB0D1882, arrestedPed, playerPed, -1, 2.0f, 1.5f, 1073741824, 0);
-                }
-            }
-        }
-        if (menuOpen) {
-            // ڕاگرتنی کردارەکانی سەر شاشە بۆ A (Sprint/21) و X (Jump/22)
-            invoke<Void>(0xFE99B66D079CF6BC, 0, 21, true);
-            invoke<Void>(0xFE99B66D079CF6BC, 0, 22, true);
-            invoke<Void>(0xFE99B66D079CF6BC, 0, 34, true);
-            invoke<Void>(0xFE99B66D079CF6BC, 0, 73, true);
-            invoke<Void>(0xFE99B66D079CF6BC, 0, 99, true);
-
-            DrawMenus();
-            int currentListSize = inRobberyMenu ? targetLoot.size() : mainOptions.size();
-
-            // جوڵان بۆ سەرەوە (تیری سەرەوە یان D-Pad Up)
-            if (IsKeyJustUp(VK_UP) || invoke<BOOL>(0x580417101DDB492F, 2, 172) || invoke<BOOL>(0x580417101DDB492F, 2, 188)) {
-                selectedIndex--;
-                if (selectedIndex < 0) selectedIndex = currentListSize - 1;
-                invoke<Void>(0x67C540AA08E4A6F5, -1, (char*)"NAV_UP_DOWN", (char*)"HUD_FRONTEND_DEFAULT_SOUNDSET", false);
-            }
-            // جوڵان بۆ خوارەوە (تیری خوارەوە یان D-Pad Down)
-            if (IsKeyJustUp(VK_DOWN) || invoke<BOOL>(0x580417101DDB492F, 2, 173) || invoke<BOOL>(0x580417101DDB492F, 2, 187)) {
-                selectedIndex++;
-                if (selectedIndex >= currentListSize) selectedIndex = 0;
-                invoke<Void>(0x67C540AA08E4A6F5, -1, (char*)"NAV_UP_DOWN", (char*)"HUD_FRONTEND_DEFAULT_SOUNDSET", false);
-            }
-            // داگرتن بە دوگمەی (A)ـی سەر شاشە (201 = Frontend Accept, 21 = Sprint/A)
-            if (IsKeyJustUp(0x41) || invoke<BOOL>(0x580417101DDB492F, 2, 201) || invoke<BOOL>(0x91AEF906BCA88877, 0, 21)) {
-                invoke<Void>(0x67C540AA08E4A6F5, -1, (char*)"SELECT", (char*)"HUD_FRONTEND_DEFAULT_SOUNDSET", false);
-                if (!inRobberyMenu) {
-                    if (selectedIndex == 0) ToggleHandcuff();
-                    else if (selectedIndex == 1) OpenRobberyList();
-                    else if (selectedIndex == 2) PutInVehicle();
-                    else if (selectedIndex == 3) TakeOutOfVehicle();
-                } else {
-                    TakeSelectedLoot(selectedIndex);
-                }
-            }
-            // گەڕانەوە و دەرچوون بە دوگمەی (X)ـی سەر شاشە (202 = Cancel, 22 = Jump/X, 99 = Veh Select/X)
-            if (IsKeyJustUp(0x58) || invoke<BOOL>(0x580417101DDB492F, 2, 202) || invoke<BOOL>(0x91AEF906BCA88877, 0, 22) || invoke<BOOL>(0x91AEF906BCA88877, 0, 99)) {
-                invoke<Void>(0x67C540AA08E4A6F5, -1, (char*)"BACK", (char*)"HUD_FRONTEND_DEFAULT_SOUNDSET", false);
-                if (inRobberyMenu) {
-                    inRobberyMenu = false;
-                    selectedIndex = 1;
-                } else {
-                    menuOpen = false;
-                }
-            }
-        }
-        WAIT(0);
-    }
+while (true) {
+RegisterOnlineDecors();
+ProcessIncomingOnlineSync();
+if (IsKeyJustUp(0x52) && !menuOpen && !iAmCuffedByOther) {
+menuOpen = true;
+inRobberyMenu = false;
+selectedIndex = 0;
+invoke(0x67C540AA08E4A6F5, -1, (char*)"SELECT", (char*)"HUD_FRONTEND_DEFAULT_SOUNDSET", false);
 }
-
+if (isCuffed && (!invoke(0x7239B21A38F536BA, arrestedPed) || invoke(0x3317DEDB88C95038, arrestedPed, true))) {
+isCuffed = false;
+inRobberyMenu = false;
+targetIsPlayer = false;
+arrestedPed = 0;
+targetLoot.clear();
+}
+if (isCuffed && !targetIsPlayer && invoke(0x7239B21A38F536BA, arrestedPed)) {
+if (!invoke(0x997ABD671D25CA0B, arrestedPed, false)) {
+Ped playerPed = invoke(0xD80958FC74E988A6);
+Vector3 pPos = invoke(0x3FEF770D40960D5A, playerPed, true);
+Vector3 tPos = invoke(0x3FEF770D40960D5A, arrestedPed, true);
+float dist = invoke(0xF1B760881820C952, pPos.x, pPos.y, pPos.z, tPos.x, tPos.y, tPos.z, true);
+if (dist > 3.0f && dist < 30.0f) {
+invoke(0x6A071245EB0D1882, arrestedPed, playerPed, -1, 2.0f, 1.5f, 1073741824, 0);
+}
+}
+}
+if (menuOpen) {
+invoke(0xFE99B66D079CF6BC, 0, 21, true);
+invoke(0xFE99B66D079CF6BC, 0, 22, true);
+invoke(0xFE99B66D079CF6BC, 0, 34, true);
+invoke(0xFE99B66D079CF6BC, 0, 73, true);
+invoke(0xFE99B66D079CF6BC, 0, 99, true);
+DrawMenus();
+int currentListSize = inRobberyMenu ? targetLoot.size() : mainOptions.size();
+if (IsKeyJustUp(VK_UP) || invoke(0x580417101DDB492F, 2, 172) || invoke(0x580417101DDB492F, 2, 188)) {
+selectedIndex--;
+if (selectedIndex < 0) selectedIndex = currentListSize - 1;
+invoke(0x67C540AA08E4A6F5, -1, (char*)"NAV_UP_DOWN", (char*)"HUD_FRONTEND_DEFAULT_SOUNDSET", false);
+}
+if (IsKeyJustUp(VK_DOWN) || invoke(0x580417101DDB492F, 2, 173) || invoke(0x580417101DDB492F, 2, 187)) {
+selectedIndex++;
+if (selectedIndex >= currentListSize) selectedIndex = 0;
+invoke(0x67C540AA08E4A6F5, -1, (char*)"NAV_UP_DOWN", (char*)"HUD_FRONTEND_DEFAULT_SOUNDSET", false);
+}
+if (IsKeyJustUp(0x41) || invoke(0x580417101DDB492F, 2, 201) || invoke(0x91AEF906BCA88877, 0, 21)) {
+invoke(0x67C540AA08E4A6F5, -1, (char*)"SELECT", (char*)"HUD_FRONTEND_DEFAULT_SOUNDSET", false);
+if (!inRobberyMenu) {
+if (selectedIndex == 0) ToggleHandcuff();
+else if (selectedIndex == 1) OpenRobberyList();
+else if (selectedIndex == 2) PutInVehicle();
+else if (selectedIndex == 3) TakeOutOfVehicle();
+} else {
+TakeSelectedLoot(selectedIndex);
+}
+}
+if (IsKeyJustUp(0x58) || invoke(0x580417101DDB492F, 2, 202) || invoke(0x91AEF906BCA88877, 0, 22) || invoke(0x91AEF906BCA88877, 0, 99)) {
+invoke(0x67C540AA08E4A6F5, -1, (char*)"BACK", (char*)"HUD_FRONTEND_DEFAULT_SOUNDSET", false);
+if (inRobberyMenu) {
+inRobberyMenu = false;
+selectedIndex = 1;
+} else {
+menuOpen = false;
+}
+}
+}
+WAIT(0);
+}
+}
 BOOL APIENTRY DllMain(HMODULE hInstance, DWORD reason, LPVOID lpReserved) {
-    switch (reason) {
-    case DLL_PROCESS_ATTACH:
-        InitScriptHook();
-        if (fnScriptRegister) fnScriptRegister(hInstance, ScriptMain);
-        if (fnKeyboardHandlerRegister) fnKeyboardHandlerRegister(OnKeyboardMessage);
-        break;
-    case DLL_PROCESS_DETACH:
-        if (fnScriptUnregister) fnScriptUnregister(hInstance);
-        if (fnKeyboardHandlerUnregister) fnKeyboardHandlerUnregister(OnKeyboardMessage);
-        break;
-    }
-    return TRUE;
+switch (reason) {
+case DLL_PROCESS_ATTACH:
+InitScriptHook();
+if (fnScriptRegister) fnScriptRegister(hInstance, ScriptMain);
+if (fnKeyboardHandlerRegister) fnKeyboardHandlerRegister(OnKeyboardMessage);
+break;
+case DLL_PROCESS_DETACH:
+if (fnScriptUnregister) fnScriptUnregister(hInstance);
+if (fnKeyboardHandlerUnregister) fnKeyboardHandlerUnregister(OnKeyboardMessage);
+break;
+}
+return TRUE;
 }

@@ -1,7 +1,37 @@
-#include "script.h"
-#include "keyboard.h"
+#include <windows.h>
 #include <string>
 #include <vector>
+#include "inc\natives.h"
+#include "inc\types.h"
+#include "inc\enums.h"
+#include "inc\main.h"
+
+const int KEYS_SIZE = 255;
+struct {
+    DWORD time;
+    BOOL isWithAlt;
+    BOOL wasDownBefore;
+    BOOL isUpNow;
+} keyStates[KEYS_SIZE];
+
+void OnKeyboardMessage(DWORD key, WORD repeats, BYTE scanCode, BOOL isExtended, BOOL isWithAlt, BOOL wasDownBefore, BOOL isUpNow) {
+    if (key < KEYS_SIZE) {
+        keyStates[key].time = GetTickCount();
+        keyStates[key].isWithAlt = isWithAlt;
+        keyStates[key].wasDownBefore = wasDownBefore;
+        keyStates[key].isUpNow = isUpNow;
+    }
+}
+
+void ResetKeyState(DWORD key) {
+    if (key < KEYS_SIZE) memset(&keyStates[key], 0, sizeof(keyStates[0]));
+}
+
+bool IsKeyJustUp(DWORD key, bool exclusive = true) {
+    bool b = (key < KEYS_SIZE) ? (GetTickCount() < keyStates[key].time + 100 && keyStates[key].isUpNow) : false;
+    if (b && exclusive) ResetKeyState(key);
+    return b;
+}
 
 std::vector<std::string> mainOptions = {
     "1. Kalapcha Krdn (Handcuff)",
@@ -19,11 +49,9 @@ struct LootItem {
 };
 
 std::vector<LootItem> targetLoot;
-
 bool menuOpen = false;
 bool inRobberyMenu = false;
 int selectedIndex = 0;
-
 Ped arrestedPed = 0;
 bool isCuffed = false;
 
@@ -63,11 +91,9 @@ void GivePlayerCash(int amount) {
 Ped GetClosestPed(float maxDistance) {
     Ped playerPed = PLAYER::PLAYER_PED_ID();
     Vector3 playerPos = ENTITY::GET_ENTITY_COORDS(playerPed, true);
-
     const int maxPeds = 100;
     Ped peds[maxPeds];
     int count = worldGetAllPeds(peds, maxPeds);
-
     Ped closestPed = 0;
     float closestDist = maxDistance;
 
@@ -83,15 +109,12 @@ Ped GetClosestPed(float maxDistance) {
     }
     return closestPed;
 }
-
 Vehicle GetClosestVehicle(float maxDistance) {
     Ped playerPed = PLAYER::PLAYER_PED_ID();
     Vector3 playerPos = ENTITY::GET_ENTITY_COORDS(playerPed, true);
-
     const int maxVehs = 100;
     Vehicle vehs[maxVehs];
     int count = worldGetAllVehicles(vehs, maxVehs);
-
     Vehicle closestVeh = 0;
     float closestDist = maxDistance;
 
@@ -105,9 +128,9 @@ Vehicle GetClosestVehicle(float maxDistance) {
     }
     return closestVeh;
 }
+
 void GenerateTargetLoot(Ped target) {
     targetLoot.clear();
-
     int targetCash = PED::GET_PED_MONEY(target);
     if (targetCash <= 0) {
         targetCash = (rand() % 450) + 50;
@@ -116,20 +139,11 @@ void GenerateTargetLoot(Ped target) {
     targetLoot.push_back({"1. Para (Cash): $" + std::to_string(targetCash), 0, targetCash, 0, false});
 
     std::vector<std::pair<std::string, Hash>> weaponsToCheck = {
-        {"Pistol", 0x1B06D571},
-        {"Combat Pistol", 0x5EF9FEC4},
-        {"Heavy Pistol", 0xD205520E},
-        {"AP Pistol", 0x22D8FE39},
-        {"Micro SMG", 0x13532244},
-        {"SMG", 0x2BE6766B},
-        {"Pump Shotgun", 0x1D073A89},
-        {"Sawed-Off Shotgun", 0x7846A318},
-        {"Assault Rifle", 0xBFEFFF6D},
-        {"Carbine Rifle", 0x83BF0278},
-        {"Sniper Rifle", 0x05FC3C11},
-        {"Chaqo (Knife)", 0x99B507EA},
-        {"Dar (Bat)", 0x958A4A8F},
-        {"Chakuji Asin", 0x84BD7BFD}
+        {"Pistol", 0x1B06D571}, {"Combat Pistol", 0x5EF9FEC4}, {"Heavy Pistol", 0xD205520E},
+        {"AP Pistol", 0x22D8FE39}, {"Micro SMG", 0x13532244}, {"SMG", 0x2BE6766B},
+        {"Pump Shotgun", 0x1D073A89}, {"Sawed-Off Shotgun", 0x7846A318}, {"Assault Rifle", 0xBFEFFF6D},
+        {"Carbine Rifle", 0x83BF0278}, {"Sniper Rifle", 0x05FC3C11}, {"Chaqo (Knife)", 0x99B507EA},
+        {"Dar (Bat)", 0x958A4A8F}, {"Chakuji Asin", 0x84BD7BFD}
     };
 
     int itemNum = 2;
@@ -137,9 +151,7 @@ void GenerateTargetLoot(Ped target) {
         if (WEAPON::HAS_PED_GOT_WEAPON(target, w.second, false)) {
             int ammo = WEAPON::GET_AMMO_IN_PED_WEAPON(target, w.second);
             std::string labelText = std::to_string(itemNum++) + ". " + w.first;
-            if (ammo > 0) {
-                labelText += " (" + std::to_string(ammo) + " Fishak)";
-            }
+            if (ammo > 0) labelText += " (" + std::to_string(ammo) + " Fishak)";
             targetLoot.push_back({labelText, 1, ammo, w.second, false});
         }
     }
@@ -151,13 +163,11 @@ void ToggleHandcuff() {
         if (target != 0 && ENTITY::DOES_ENTITY_EXIST(target)) {
             arrestedPed = target;
             isCuffed = true;
-
             GenerateTargetLoot(arrestedPed);
 
             AI::CLEAR_PED_TASKS_IMMEDIATELY(arrestedPed);
             PED::SET_ENABLE_HANDCUFFS(arrestedPed, true);
             PED::SET_PED_CAN_SWITCH_WEAPON(arrestedPed, false);
-            
             WEAPON::SET_CURRENT_PED_WEAPON(arrestedPed, 0xA2719263, true);
             PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(arrestedPed, true);
 
@@ -168,7 +178,6 @@ void ToggleHandcuff() {
                 timeout++;
             }
             AI::TASK_PLAY_ANIM(arrestedPed, "mp_arresting", "idle", 8.0f, -8.0f, -1, 49, 0.0f, false, false, false);
-
             ShowNotification("~b~Kasaka kalapcha kra! Esta datwanit dzi le bkayt.");
         } else {
             ShowNotification("~r~Hich kasik la nzikt niya!");
@@ -193,63 +202,47 @@ void OpenRobberyList() {
         ShowNotification("~r~Sarata dabet kasaka kalapcha bkayt inja dzi le bkayt!");
         return;
     }
-
     Ped playerPed = PLAYER::PLAYER_PED_ID();
     Vector3 pPos = ENTITY::GET_ENTITY_COORDS(playerPed, true);
     Vector3 tPos = ENTITY::GET_ENTITY_COORDS(arrestedPed, true);
     float dist = GAMEPLAY::GET_DISTANCE_BETWEEN_COORDS(pPos.x, pPos.y, pPos.z, tPos.x, tPos.y, tPos.z, true);
-
     if (dist > 3.5f) {
         ShowNotification("~r~Zor la kasaka durit, nzik bba bo pshknin!");
         return;
     }
-
     inRobberyMenu = true;
     selectedIndex = 0;
 }
 
 void TakeSelectedLoot(int index) {
-    if (index < 0 || index >= targetLoot.size()) return;
-    if (!ENTITY::DOES_ENTITY_EXIST(arrestedPed)) return;
-
+    if (index < 0 || index >= targetLoot.size() || !ENTITY::DOES_ENTITY_EXIST(arrestedPed)) return;
     if (targetLoot[index].taken) {
         ShowNotification("~y~Am shtat peshtr brduwa!");
         return;
     }
-
     Ped playerPed = PLAYER::PLAYER_PED_ID();
 
     if (targetLoot[index].type == 0) {
         targetLoot[index].taken = true;
-
         int currentTargetCash = PED::GET_PED_MONEY(arrestedPed);
         int amountToTake = targetLoot[index].amount;
-        
-        int remainingCash = currentTargetCash - amountToTake;
-        if (remainingCash < 0) remainingCash = 0;
-        
+        int remainingCash = (currentTargetCash - amountToTake < 0) ? 0 : (currentTargetCash - amountToTake);
         PED::SET_PED_MONEY(arrestedPed, remainingCash);
         GivePlayerCash(amountToTake);
-        
         ShowNotification("~g~$" + std::to_string(amountToTake) + " Cash zyad bu bo naw parakant!");
     } else if (targetLoot[index].type == 1) {
         Hash wHash = targetLoot[index].weaponHash;
         int ammoCount = targetLoot[index].amount;
-
         if (WEAPON::HAS_PED_GOT_WEAPON(playerPed, wHash, false)) {
             ShowNotification("~r~Am chakat peshtr peya, natwanit bibayt!");
             return;
         }
-
         targetLoot[index].taken = true;
-
         WEAPON::SET_PED_AMMO(arrestedPed, wHash, 0);
         WEAPON::REMOVE_WEAPON_FROM_PED(arrestedPed, wHash);
         WEAPON::GIVE_WEAPON_TO_PED(playerPed, wHash, ammoCount, false, true);
-        
         ShowNotification("~g~Chak u (" + std::to_string(ammoCount) + ") fishak zyad bun bo naw ashyakant!");
     }
-
     if (PLAYER::GET_PLAYER_WANTED_LEVEL(PLAYER::PLAYER_ID()) < 1) {
         PLAYER::SET_PLAYER_WANTED_LEVEL(PLAYER::PLAYER_ID(), 1, false);
         PLAYER::SET_PLAYER_WANTED_LEVEL_NOW(PLAYER::PLAYER_ID(), false);
@@ -305,7 +298,6 @@ void DrawMenus() {
     if (!inRobberyMenu) {
         GRAPHICS::DRAW_RECT(menuX, menuY, width, headerHeight, 150, 0, 0, 220);
         DrawMenuText("MENUY POLICE W DZIKRDN", menuX, menuY - 0.015f, 0.42f, 255, 255, 255, 255, true);
-
         for (int i = 0; i < mainOptions.size(); i++) {
             float currentY = menuY + headerHeight / 2 + itemHeight / 2 + (i * itemHeight);
             if (i == selectedIndex) {
@@ -316,27 +308,19 @@ void DrawMenus() {
                 DrawMenuText(mainOptions[i], menuX - (width / 2) + 0.01f, currentY - 0.012f, 0.34f, 255, 255, 255, 255, false);
             }
         }
-
         float footerY = menuY + headerHeight / 2 + itemHeight / 2 + (mainOptions.size() * itemHeight);
         GRAPHICS::DRAW_RECT(menuX, footerY, width, 0.03f, 0, 0, 0, 220);
         DrawMenuText("[Up/Down] Jula | [A] Dagrtin | [X] Daxstn", menuX, footerY - 0.01f, 0.25f, 200, 200, 200, 255, true);
     } else {
         GRAPHICS::DRAW_RECT(menuX, menuY, width, headerHeight, 0, 110, 40, 220);
         DrawMenuText("SHTAKANI NAW GIRFANI", menuX, menuY - 0.015f, 0.42f, 255, 255, 255, 255, true);
-
         Ped playerPed = PLAYER::PLAYER_PED_ID();
-
         for (int i = 0; i < targetLoot.size(); i++) {
             float currentY = menuY + headerHeight / 2 + itemHeight / 2 + (i * itemHeight);
             std::string displayLabel = targetLoot[i].label;
-
             bool alreadyHasWeapon = (targetLoot[i].type == 1 && WEAPON::HAS_PED_GOT_WEAPON(playerPed, targetLoot[i].weaponHash, false));
-
-            if (targetLoot[i].taken) {
-                displayLabel += " [Brdra]";
-            } else if (alreadyHasWeapon) {
-                displayLabel += " [Peta]";
-            }
+            if (targetLoot[i].taken) displayLabel += " [Brdra]";
+            else if (alreadyHasWeapon) displayLabel += " [Peta]";
 
             if (i == selectedIndex) {
                 GRAPHICS::DRAW_RECT(menuX, currentY, width, itemHeight, 255, 255, 255, 230);
@@ -347,7 +331,6 @@ void DrawMenus() {
                 DrawMenuText(displayLabel, menuX - (width / 2) + 0.01f, currentY - 0.012f, 0.33f, textColor, textColor, textColor, 255, false);
             }
         }
-
         float footerY = menuY + headerHeight / 2 + itemHeight / 2 + (targetLoot.size() * itemHeight);
         GRAPHICS::DRAW_RECT(menuX, footerY, width, 0.03f, 0, 0, 0, 220);
         DrawMenuText("[Up/Down] Jula | [A] Brdn | [X] Garanawa", menuX, footerY - 0.01f, 0.25f, 200, 200, 200, 255, true);
@@ -362,33 +345,27 @@ void ScriptMain() {
             selectedIndex = 0;
             AUDIO::PLAY_SOUND_FRONTEND(-1, "SELECT", "HUD_FRONTEND_DEFAULT_SOUNDSET", false);
         }
-
         if (isCuffed && (!ENTITY::DOES_ENTITY_EXIST(arrestedPed) || PED::IS_PED_DEAD_OR_DYING(arrestedPed, true))) {
             isCuffed = false;
             inRobberyMenu = false;
             arrestedPed = 0;
             targetLoot.clear();
         }
-
         if (isCuffed && ENTITY::DOES_ENTITY_EXIST(arrestedPed)) {
             if (!PED::IS_PED_IN_ANY_VEHICLE(arrestedPed, false)) {
                 Ped playerPed = PLAYER::PLAYER_PED_ID();
                 Vector3 pPos = ENTITY::GET_ENTITY_COORDS(playerPed, true);
                 Vector3 tPos = ENTITY::GET_ENTITY_COORDS(arrestedPed, true);
                 float dist = GAMEPLAY::GET_DISTANCE_BETWEEN_COORDS(pPos.x, pPos.y, pPos.z, tPos.x, tPos.y, tPos.z, true);
-
                 if (dist > 3.0f && dist < 30.0f) {
                     AI::TASK_GO_TO_ENTITY(arrestedPed, playerPed, -1, 2.0f, 1.5f, 1073741824, 0);
                 }
             }
         }
-
         if (menuOpen) {
             CONTROLS::DISABLE_CONTROL_ACTION(0, 34, true);
             CONTROLS::DISABLE_CONTROL_ACTION(0, 73, true);
-
             DrawMenus();
-
             int currentListSize = inRobberyMenu ? targetLoot.size() : mainOptions.size();
 
             if (IsKeyJustUp(VK_UP) || CONTROLS::IS_CONTROL_JUST_PRESSED(2, 172)) {
@@ -396,16 +373,13 @@ void ScriptMain() {
                 if (selectedIndex < 0) selectedIndex = currentListSize - 1;
                 AUDIO::PLAY_SOUND_FRONTEND(-1, "NAV_UP_DOWN", "HUD_FRONTEND_DEFAULT_SOUNDSET", false);
             }
-
             if (IsKeyJustUp(VK_DOWN) || CONTROLS::IS_CONTROL_JUST_PRESSED(2, 173)) {
                 selectedIndex++;
                 if (selectedIndex >= currentListSize) selectedIndex = 0;
                 AUDIO::PLAY_SOUND_FRONTEND(-1, "NAV_UP_DOWN", "HUD_FRONTEND_DEFAULT_SOUNDSET", false);
             }
-
             if (IsKeyJustUp(0x41) || CONTROLS::IS_CONTROL_JUST_PRESSED(2, 201)) {
                 AUDIO::PLAY_SOUND_FRONTEND(-1, "SELECT", "HUD_FRONTEND_DEFAULT_SOUNDSET", false);
-
                 if (!inRobberyMenu) {
                     if (selectedIndex == 0) ToggleHandcuff();
                     else if (selectedIndex == 1) OpenRobberyList();
@@ -415,10 +389,8 @@ void ScriptMain() {
                     TakeSelectedLoot(selectedIndex);
                 }
             }
-
             if (IsKeyJustUp(0x58) || CONTROLS::IS_CONTROL_JUST_PRESSED(2, 202)) {
                 AUDIO::PLAY_SOUND_FRONTEND(-1, "BACK", "HUD_FRONTEND_DEFAULT_SOUNDSET", false);
-
                 if (inRobberyMenu) {
                     inRobberyMenu = false;
                     selectedIndex = 1;
@@ -427,7 +399,20 @@ void ScriptMain() {
                 }
             }
         }
-
         WAIT(0);
     }
+}
+
+BOOL APIENTRY DllMain(HMODULE hInstance, DWORD reason, LPVOID lpReserved) {
+    switch (reason) {
+    case DLL_PROCESS_ATTACH:
+        scriptRegister(hInstance, ScriptMain);
+        keyboardHandlerRegister(OnKeyboardMessage);
+        break;
+    case DLL_PROCESS_DETACH:
+        scriptUnregister(hInstance);
+        keyboardHandlerUnregister(OnKeyboardMessage);
+        break;
+    }
+    return TRUE;
 }

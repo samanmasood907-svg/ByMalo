@@ -544,13 +544,11 @@ void ProcessIncomingOnlineSync() {
     Ped myPed = invoke<Ped>(0xD80958FC74E988A6);
     if (!invoke<BOOL>(0x7239B21A38F536BA, myPed)) return;
 
-    // نوێکردنەوەی بڕی پارەی کاش لەسەر کاراکتەرەکەت تا هاوڕێکانت بیبینن
     int myCash = GetMyCash();
     if (invoke<int>(0x3F69145BBA87BAE7, myPed) != myCash) {
         invoke<Void>(0xA9C8960E8684C1B5, myPed, myCash);
     }
 
-    // پشکنین ئایا هاوڕێیەکت تۆی کەلەپچە کردووە یان نا
     if (invoke<BOOL>(0x05661B80A8C9165F, myPed, (char*)"Malo_Cuff")) {
         int cuffState = invoke<int>(0xA06C969B02A97298, myPed, (char*)"Malo_Cuff");
         if (cuffState == 1) {
@@ -562,7 +560,6 @@ void ProcessIncomingOnlineSync() {
                 invoke<Void>(0xADF692B254977C0C, myPed, 0xA2719263, true);
                 ShowNotification("~r~To kalapcha krayt la layan hawrekawa!");
             }
-            // ڕاگرتنی جوڵە و شەڕکردن کاتێک کەلەپچە کراویت
             invoke<Void>(0xFE99B66D079CF6BC, 0, 24, true);
             invoke<Void>(0xFE99B66D079CF6BC, 0, 25, true);
             invoke<Void>(0xFE99B66D079CF6BC, 0, 37, true);
@@ -575,7 +572,6 @@ void ProcessIncomingOnlineSync() {
                 }
             }
 
-            // بەدواداهاتنی ئەو هاوڕێیەی تۆی گرتووە
             if (!invoke<BOOL>(0x997ABD671D25CA0B, myPed, false) && invoke<BOOL>(0x05661B80A8C9165F, myPed, (char*)"Malo_CopID")) {
                 Player copPlr = invoke<int>(0xA06C969B02A97298, myPed, (char*)"Malo_CopID");
                 Ped copPed = invoke<Ped>(0x43A66C31C68491C0, copPlr);
@@ -597,7 +593,6 @@ void ProcessIncomingOnlineSync() {
         }
     }
 
-    // ئەگەر هاوڕێکەت پارەی لێ بردیت
     if (invoke<BOOL>(0x05661B80A8C9165F, myPed, (char*)"Malo_RobCash")) {
         int robbedCash = invoke<int>(0xA06C969B02A97298, myPed, (char*)"Malo_RobCash");
         if (robbedCash > 0) {
@@ -607,7 +602,6 @@ void ProcessIncomingOnlineSync() {
         }
     }
 
-    // ئەگەر هاوڕێکەت چەکێکی لێ بردیت
     if (invoke<BOOL>(0x05661B80A8C9165F, myPed, (char*)"Malo_RobWep")) {
         int robbedWep = invoke<int>(0xA06C969B02A97298, myPed, (char*)"Malo_RobWep");
         if (robbedWep != 0) {
@@ -618,7 +612,6 @@ void ProcessIncomingOnlineSync() {
         }
     }
 
-    // ئەگەر هاوڕێکەت تۆی خستە ناو سەیارە یان هێنایە دەرەوە
     if (invoke<BOOL>(0x05661B80A8C9165F, myPed, (char*)"Malo_VehAct")) {
         int vehAct = invoke<int>(0xA06C969B02A97298, myPed, (char*)"Malo_VehAct");
         if (vehAct == 1) {
@@ -638,7 +631,6 @@ void ProcessIncomingOnlineSync() {
         }
     }
 }
-
 void DrawMenus() {
     float menuX = 0.16f;
     float menuY = 0.12f;
@@ -677,97 +669,102 @@ void DrawMenus() {
                 invoke<Void>(0x3A618A217E5154F0, menuX, currentY, width, itemHeight, 255, 255, 255, 230);
                 DrawMenuText(displayLabel, menuX - (width / 2) + 0.01f, currentY - 0.012f, 0.33f, 0, 0, 0, 255, false);
             } else {
-invoke(0x3A618A217E5154F0, menuX, currentY, width, itemHeight, 0, 0, 0, 180);
-int textColor = (targetLoot[i].taken || alreadyHasWeapon) ? 130 : 255;
-DrawMenuText(displayLabel, menuX - (width / 2) + 0.01f, currentY - 0.012f, 0.33f, textColor, textColor, textColor, 255, false);
+                invoke<Void>(0x3A618A217E5154F0, menuX, currentY, width, itemHeight, 0, 0, 0, 180);
+                int textColor = (targetLoot[i].taken || alreadyHasWeapon) ? 130 : 255;
+                DrawMenuText(displayLabel, menuX - (width / 2) + 0.01f, currentY - 0.012f, 0.33f, textColor, textColor, textColor, 255, false);
+            }
+        }
+        float footerY = menuY + headerHeight / 2 + itemHeight / 2 + (targetLoot.size() * itemHeight);
+        invoke<Void>(0x3A618A217E5154F0, menuX, footerY, width, 0.03f, 0, 0, 0, 220);
+        DrawMenuText("[Up/Down] Jula | [A] Brdn | [X] Garanawa", menuX, footerY - 0.01f, 0.25f, 200, 200, 200, 255, true);
+    }
 }
-}
-float footerY = menuY + headerHeight / 2 + itemHeight / 2 + (targetLoot.size() * itemHeight);
-invoke(0x3A618A217E5154F0, menuX, footerY, width, 0.03f, 0, 0, 0, 220);
-DrawMenuText("[Up/Down] Jula | [A] Brdn | [X] Garanawa", menuX, footerY - 0.01f, 0.25f, 200, 200, 200, 255, true);
-}
-}
+
 void ScriptMain() {
-while (true) {
-RegisterOnlineDecors();
-ProcessIncomingOnlineSync();
-if (IsKeyJustUp(0x52) && !menuOpen && !iAmCuffedByOther) {
-menuOpen = true;
-inRobberyMenu = false;
-selectedIndex = 0;
-invoke(0x67C540AA08E4A6F5, -1, (char*)"SELECT", (char*)"HUD_FRONTEND_DEFAULT_SOUNDSET", false);
+    while (true) {
+        RegisterOnlineDecors();
+        ProcessIncomingOnlineSync();
+
+        if (IsKeyJustUp(0x52) && !menuOpen && !iAmCuffedByOther) {
+            menuOpen = true;
+            inRobberyMenu = false;
+            selectedIndex = 0;
+            invoke<Void>(0x67C540AA08E4A6F5, -1, (char*)"SELECT", (char*)"HUD_FRONTEND_DEFAULT_SOUNDSET", false);
+        }
+        if (isCuffed && (!invoke<BOOL>(0x7239B21A38F536BA, arrestedPed) || invoke<BOOL>(0x3317DEDB88C95038, arrestedPed, true))) {
+            isCuffed = false;
+            inRobberyMenu = false;
+            targetIsPlayer = false;
+            arrestedPed = 0;
+            targetLoot.clear();
+        }
+        if (isCuffed && !targetIsPlayer && invoke<BOOL>(0x7239B21A38F536BA, arrestedPed)) {
+            if (!invoke<BOOL>(0x997ABD671D25CA0B, arrestedPed, false)) {
+                Ped playerPed = invoke<Ped>(0xD80958FC74E988A6);
+                Vector3 pPos = invoke<Vector3>(0x3FEF770D40960D5A, playerPed, true);
+                Vector3 tPos = invoke<Vector3>(0x3FEF770D40960D5A, arrestedPed, true);
+                float dist = invoke<float>(0xF1B760881820C952, pPos.x, pPos.y, pPos.z, tPos.x, tPos.y, tPos.z, true);
+                if (dist > 3.0f && dist < 30.0f) {
+                    invoke<Void>(0x6A071245EB0D1882, arrestedPed, playerPed, -1, 2.0f, 1.5f, 1073741824, 0);
+                }
+            }
+        }
+        if (menuOpen) {
+            invoke<Void>(0xFE99B66D079CF6BC, 0, 21, true);
+            invoke<Void>(0xFE99B66D079CF6BC, 0, 22, true);
+            invoke<Void>(0xFE99B66D079CF6BC, 0, 34, true);
+            invoke<Void>(0xFE99B66D079CF6BC, 0, 73, true);
+            invoke<Void>(0xFE99B66D079CF6BC, 0, 99, true);
+
+            DrawMenus();
+            int currentListSize = inRobberyMenu ? targetLoot.size() : mainOptions.size();
+
+            if (IsKeyJustUp(VK_UP) || invoke<BOOL>(0x580417101DDB492F, 2, 172) || invoke<BOOL>(0x580417101DDB492F, 2, 188)) {
+                selectedIndex--;
+                if (selectedIndex < 0) selectedIndex = currentListSize - 1;
+                invoke<Void>(0x67C540AA08E4A6F5, -1, (char*)"NAV_UP_DOWN", (char*)"HUD_FRONTEND_DEFAULT_SOUNDSET", false);
+            }
+            if (IsKeyJustUp(VK_DOWN) || invoke<BOOL>(0x580417101DDB492F, 2, 173) || invoke<BOOL>(0x580417101DDB492F, 2, 187)) {
+                selectedIndex++;
+                if (selectedIndex >= currentListSize) selectedIndex = 0;
+                invoke<Void>(0x67C540AA08E4A6F5, -1, (char*)"NAV_UP_DOWN", (char*)"HUD_FRONTEND_DEFAULT_SOUNDSET", false);
+            }
+            if (IsKeyJustUp(0x41) || invoke<BOOL>(0x580417101DDB492F, 2, 201) || invoke<BOOL>(0x91AEF906BCA88877, 0, 21)) {
+                invoke<Void>(0x67C540AA08E4A6F5, -1, (char*)"SELECT", (char*)"HUD_FRONTEND_DEFAULT_SOUNDSET", false);
+                if (!inRobberyMenu) {
+                    if (selectedIndex == 0) ToggleHandcuff();
+                    else if (selectedIndex == 1) OpenRobberyList();
+                    else if (selectedIndex == 2) PutInVehicle();
+                    else if (selectedIndex == 3) TakeOutOfVehicle();
+                } else {
+                    TakeSelectedLoot(selectedIndex);
+                }
+            }
+            if (IsKeyJustUp(0x58) || invoke<BOOL>(0x580417101DDB492F, 2, 202) || invoke<BOOL>(0x91AEF906BCA88877, 0, 22) || invoke<BOOL>(0x91AEF906BCA88877, 0, 99)) {
+                invoke<Void>(0x67C540AA08E4A6F5, -1, (char*)"BACK", (char*)"HUD_FRONTEND_DEFAULT_SOUNDSET", false);
+                if (inRobberyMenu) {
+                    inRobberyMenu = false;
+                    selectedIndex = 1;
+                } else {
+                    menuOpen = false;
+                }
+            }
+        }
+        WAIT(0);
+    }
 }
-if (isCuffed && (!invoke(0x7239B21A38F536BA, arrestedPed) || invoke(0x3317DEDB88C95038, arrestedPed, true))) {
-isCuffed = false;
-inRobberyMenu = false;
-targetIsPlayer = false;
-arrestedPed = 0;
-targetLoot.clear();
-}
-if (isCuffed && !targetIsPlayer && invoke(0x7239B21A38F536BA, arrestedPed)) {
-if (!invoke(0x997ABD671D25CA0B, arrestedPed, false)) {
-Ped playerPed = invoke(0xD80958FC74E988A6);
-Vector3 pPos = invoke(0x3FEF770D40960D5A, playerPed, true);
-Vector3 tPos = invoke(0x3FEF770D40960D5A, arrestedPed, true);
-float dist = invoke(0xF1B760881820C952, pPos.x, pPos.y, pPos.z, tPos.x, tPos.y, tPos.z, true);
-if (dist > 3.0f && dist < 30.0f) {
-invoke(0x6A071245EB0D1882, arrestedPed, playerPed, -1, 2.0f, 1.5f, 1073741824, 0);
-}
-}
-}
-if (menuOpen) {
-invoke(0xFE99B66D079CF6BC, 0, 21, true);
-invoke(0xFE99B66D079CF6BC, 0, 22, true);
-invoke(0xFE99B66D079CF6BC, 0, 34, true);
-invoke(0xFE99B66D079CF6BC, 0, 73, true);
-invoke(0xFE99B66D079CF6BC, 0, 99, true);
-DrawMenus();
-int currentListSize = inRobberyMenu ? targetLoot.size() : mainOptions.size();
-if (IsKeyJustUp(VK_UP) || invoke(0x580417101DDB492F, 2, 172) || invoke(0x580417101DDB492F, 2, 188)) {
-selectedIndex--;
-if (selectedIndex < 0) selectedIndex = currentListSize - 1;
-invoke(0x67C540AA08E4A6F5, -1, (char*)"NAV_UP_DOWN", (char*)"HUD_FRONTEND_DEFAULT_SOUNDSET", false);
-}
-if (IsKeyJustUp(VK_DOWN) || invoke(0x580417101DDB492F, 2, 173) || invoke(0x580417101DDB492F, 2, 187)) {
-selectedIndex++;
-if (selectedIndex >= currentListSize) selectedIndex = 0;
-invoke(0x67C540AA08E4A6F5, -1, (char*)"NAV_UP_DOWN", (char*)"HUD_FRONTEND_DEFAULT_SOUNDSET", false);
-}
-if (IsKeyJustUp(0x41) || invoke(0x580417101DDB492F, 2, 201) || invoke(0x91AEF906BCA88877, 0, 21)) {
-invoke(0x67C540AA08E4A6F5, -1, (char*)"SELECT", (char*)"HUD_FRONTEND_DEFAULT_SOUNDSET", false);
-if (!inRobberyMenu) {
-if (selectedIndex == 0) ToggleHandcuff();
-else if (selectedIndex == 1) OpenRobberyList();
-else if (selectedIndex == 2) PutInVehicle();
-else if (selectedIndex == 3) TakeOutOfVehicle();
-} else {
-TakeSelectedLoot(selectedIndex);
-}
-}
-if (IsKeyJustUp(0x58) || invoke(0x580417101DDB492F, 2, 202) || invoke(0x91AEF906BCA88877, 0, 22) || invoke(0x91AEF906BCA88877, 0, 99)) {
-invoke(0x67C540AA08E4A6F5, -1, (char*)"BACK", (char*)"HUD_FRONTEND_DEFAULT_SOUNDSET", false);
-if (inRobberyMenu) {
-inRobberyMenu = false;
-selectedIndex = 1;
-} else {
-menuOpen = false;
-}
-}
-}
-WAIT(0);
-}
-}
+
 BOOL APIENTRY DllMain(HMODULE hInstance, DWORD reason, LPVOID lpReserved) {
-switch (reason) {
-case DLL_PROCESS_ATTACH:
-InitScriptHook();
-if (fnScriptRegister) fnScriptRegister(hInstance, ScriptMain);
-if (fnKeyboardHandlerRegister) fnKeyboardHandlerRegister(OnKeyboardMessage);
-break;
-case DLL_PROCESS_DETACH:
-if (fnScriptUnregister) fnScriptUnregister(hInstance);
-if (fnKeyboardHandlerUnregister) fnKeyboardHandlerUnregister(OnKeyboardMessage);
-break;
-}
-return TRUE;
+    switch (reason) {
+    case DLL_PROCESS_ATTACH:
+        InitScriptHook();
+        if (fnScriptRegister) fnScriptRegister(hInstance, ScriptMain);
+        if (fnKeyboardHandlerRegister) fnKeyboardHandlerRegister(OnKeyboardMessage);
+        break;
+    case DLL_PROCESS_DETACH:
+        if (fnScriptUnregister) fnScriptUnregister(hInstance);
+        if (fnKeyboardHandlerUnregister) fnKeyboardHandlerUnregister(OnKeyboardMessage);
+        break;
+    }
+    return TRUE;
 }
